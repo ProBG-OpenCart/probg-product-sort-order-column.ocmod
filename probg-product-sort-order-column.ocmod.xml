@@ -2,7 +2,7 @@
 <modification>
   <name>ProBG Product Sort Order Column</name>
   <code>probg_product_sort_order_column</code>
-  <version>1.3.1</version>
+  <version>1.4.0</version>
   <author>ProBG</author>
   <link>https://probg.com/</link>
 
@@ -12,6 +12,11 @@
       <add position="before"><![CDATA[
 $_['column_product_id']      = 'Product ID';
 $_['column_date_added']      = 'Date Added';
+$_['text_probg_inline_unprocessed'] = 'Unprocessed';
+$_['text_probg_inline_unavailable'] = 'Unavailable';
+$_['error_probg_inline_status'] = 'Invalid product or status.';
+$_['error_probg_inline_status_locked'] = 'This status cannot be edited here. Use the product status module or the original workflow.';
+$_['error_probg_inline_status_save'] = 'Status could not be verified. Reload the product list before trying again.';
       ]]></add>
     </operation>
   </file>
@@ -22,16 +27,52 @@ $_['column_date_added']      = 'Date Added';
       <add position="before"><![CDATA[
 $_['column_product_id']      = 'ID на продукта';
 $_['column_date_added']      = 'Дата на добавяне';
+$_['text_probg_inline_unprocessed'] = 'Необработен';
+$_['text_probg_inline_unavailable'] = 'Неналичен';
+$_['error_probg_inline_status'] = 'Невалиден продукт или статус.';
+$_['error_probg_inline_status_locked'] = 'Този статус не може да се редактира тук. Използвайте модула за статуси или първоначалния процес.';
+$_['error_probg_inline_status_save'] = 'Записът на статуса не може да бъде потвърден. Презаредете списъка преди нов опит.';
+      ]]></add>
+    </operation>
+  </file>
+
+  <file path="admin/language/bg/catalog/product.php">
+    <operation error="skip">
+      <search><![CDATA[$_['column_name']]]></search>
+      <add position="before"><![CDATA[
+$_['column_product_id'] = 'ID на продукта';
+$_['column_date_added'] = 'Дата на добавяне';
+$_['text_probg_inline_unprocessed'] = 'Необработен';
+$_['text_probg_inline_unavailable'] = 'Неналичен';
+$_['error_probg_inline_status'] = 'Невалиден продукт или статус.';
+$_['error_probg_inline_status_locked'] = 'Този статус не може да се редактира тук. Използвайте модула за статуси или първоначалния процес.';
+$_['error_probg_inline_status_save'] = 'Записът на статуса не може да бъде потвърден. Презаредете списъка преди нов опит.';
       ]]></add>
     </operation>
   </file>
 
   <file path="admin/controller/catalog/product.php">
+    <operation error="abort">
+      <search><![CDATA[$results = $this->model_catalog_product->getProducts($filter_data);]]></search>
+      <add position="before"><![CDATA[
+        $probg_inline_extended = $this->model_catalog_product->probgHasExtendedStatus();
+        $probg_inline_companion = is_file(DIR_APPLICATION . 'model/extension/module/probg_product_status.php');
+        $data['probg_inline_status_extended'] = $probg_inline_extended;
+        $data['probg_inline_status_ready'] = $this->user->hasPermission('modify', 'catalog/product') &&
+            (!$probg_inline_extended && !$probg_inline_companion ||
+             $probg_inline_extended && $probg_inline_companion &&
+             !empty($data['probg_status_active']) && !empty($data['probg_status_write_ready']) &&
+             method_exists($this, 'probgBulkStatus'));
+      ]]></add>
+    </operation>
     <operation error="skip">
       <search><![CDATA['quantity'   => $result['quantity'],]]></search>
       <add position="after"><![CDATA[
 				'sort_order' => $result['sort_order'],
 				'date_added' => $result['date_added'],
+                'probg_inline_native_status' => (int)$result['status'],
+                'probg_inline_status' => $probg_inline_extended && (int)$result['status'] === 1 &&
+                    !in_array($result['probg_unavailable'] ?? null, array(0, '0'), true) ? 3 : (int)$result['status'],
       ]]></add>
     </operation>
 
@@ -46,6 +87,82 @@ $_['column_date_added']      = 'Дата на добавяне';
     <operation error="skip">
       <search><![CDATA[	protected function validateForm() {]]></search>
       <add position="before"><![CDATA[
+
+    public function probgUpdateProductStatus() {
+        $this->load->language('catalog/product');
+        $json = array();
+        $token = $this->request->get['user_token'] ?? null;
+        $session_token = $this->session->data['user_token'] ?? null;
+        $id = $this->request->post['product_id'] ?? null;
+        $selection = $this->request->post['status'] ?? null;
+
+        if (($this->request->server['REQUEST_METHOD'] ?? '') !== 'POST' ||
+            !is_string($token) || !is_string($session_token) || $session_token === '' ||
+            !hash_equals($session_token, $token) ||
+            !$this->user->hasPermission('access', 'catalog/product') ||
+            !$this->user->hasPermission('modify', 'catalog/product')) {
+            $json['error'] = $this->language->get('error_permission');
+        } elseif ((!is_string($id) && !is_int($id)) ||
+            !preg_match('/\A[1-9][0-9]{0,9}\z/', (string)$id) || (float)$id > 2147483647 ||
+            !in_array($selection, array(0, 1, 3, '0', '1', '3'), true)) {
+            $json['error'] = $this->language->get('error_probg_inline_status');
+        } else {
+            try {
+                $id = (int)$id;
+                $selection = (int)$selection;
+                $this->load->model('catalog/product');
+                $model = $this->model_catalog_product;
+                $product = $model->getProduct($id);
+                $extended = $model->probgHasExtendedStatus();
+                $companion = is_file(DIR_APPLICATION . 'model/extension/module/probg_product_status.php');
+
+                if (!$product) {
+                    $json['error'] = $this->language->get('error_probg_inline_status');
+                } elseif (!in_array($product['status'], array(0, 1, '0', '1'), true)) {
+                    // Preserve native workflow-specific statuses (e.g. importer status 2).
+                    $json['error'] = $this->language->get('error_probg_inline_status_locked');
+                } elseif ($extended || $companion) {
+                    // Never write a companion-managed status directly or bypass its readiness gate.
+                    if (!$extended || !$companion || !method_exists($this, 'probgBulkStatus')) {
+                        $json['error'] = $this->language->get('error_probg_inline_status_locked');
+                    } else {
+                        $this->load->model('extension/module/probg_product_status');
+                        $status_model = $this->model_extension_module_probg_product_status;
+                        if (!$status_model->isWriteReady()) {
+                            $json['error'] = $this->language->get('error_probg_inline_status_locked');
+                        } else {
+                            $status_model->bulkSetStatus(array($id), $selection);
+                        }
+                    }
+                } elseif ($selection === 3) {
+                    $json['error'] = $this->language->get('error_probg_inline_status');
+                } else {
+                    $model->probgUpdateNativeStatus($id, $selection);
+                }
+
+                if (!isset($json['error'])) {
+                    $saved = $model->getProduct($id);
+                    $actual = $saved ? (int)$saved['status'] : -1;
+                    if ($extended && $actual === 1) {
+                        $actual = in_array($saved['probg_unavailable'] ?? null, array(0, '0'), true) ? 1 : 3;
+                    }
+                    if ($actual !== $selection ||
+                        ($extended && $selection === 0 && !in_array($saved['probg_unavailable'] ?? null, array(0, '0'), true))) {
+                        $json['error'] = $this->language->get('error_probg_inline_status_save');
+                    } else {
+                        $json = array('success' => true, 'status' => $actual);
+                    }
+                }
+            } catch (\Throwable $e) {
+                // A write might already have committed; require verification rather than a blind retry.
+                $json['error'] = $this->language->get('error_probg_inline_status_save');
+            }
+        }
+
+        $this->response->addHeader('Content-Type: application/json');
+        $this->response->setOutput(json_encode($json));
+    }
+
 	public function updateProductSortOrder() {
 		$this->load->language('catalog/product');
 
@@ -144,6 +261,24 @@ $_['column_date_added']      = 'Дата на добавяне';
     <operation error="skip">
       <search><![CDATA[	public function getTotalProductsByTaxClassId($tax_class_id) {]]></search>
       <add position="before"><![CDATA[
+
+    public function probgHasExtendedStatus() {
+        $query = $this->db->query("SHOW COLUMNS FROM " . DB_PREFIX . "product WHERE Field = 'probg_unavailable'");
+        return (bool)$query->num_rows;
+    }
+
+    public function probgUpdateNativeStatus($product_id, $status) {
+        if (!is_int($product_id) || $product_id < 1 || !in_array($status, array(0, 1), true) ||
+            $this->probgHasExtendedStatus() ||
+            is_file(DIR_APPLICATION . 'model/extension/module/probg_product_status.php')) {
+            throw new \LogicException('Unsafe native status update');
+        }
+        // Only change ordinary OpenCart statuses, even if an importer changed the row since the read.
+        $this->db->query("UPDATE " . DB_PREFIX . "product SET status = '" . $status .
+            "', date_modified = NOW() WHERE product_id = '" . $product_id . "' AND status IN (0, 1)");
+        $this->cache->delete('product');
+    }
+
 	public function updateProductSortOrder($product_id, $sort_order) {
 		$this->db->query("UPDATE " . DB_PREFIX . "product SET sort_order = '" . (int)$sort_order . "', date_modified = NOW() WHERE product_id = '" . (int)$product_id . "'");
 	}
@@ -201,6 +336,37 @@ $_['column_date_added']      = 'Дата на добавяне';
                       </div>
                     </td>
                     <td class="text-left">{{ product.date_added }}</td>
+      ]]></add>
+    </operation>
+
+    <operation error="abort">
+      <search><![CDATA[<td class="text-left">{{ product.status }}</td>]]></search>
+      <add position="before"><![CDATA[
+                    {% if probg_inline_status_ready and product.probg_inline_native_status in [0, 1] %}
+                    <td class="text-left">
+                        <div class="input-group input-group-sm" style="min-width: 140px;">
+                          <select class="form-control probg-product-status" aria-label="{{ column_status }}" data-product-id="{{ product.product_id }}" data-original-value="{{ product.probg_inline_status }}">
+                            <option value="1"{% if product.probg_inline_status == 1 %} selected="selected"{% endif %}>{{ text_enabled }}</option>
+                            <option value="0"{% if product.probg_inline_status == 0 %} selected="selected"{% endif %}>{{ text_disabled }}</option>
+                            {% if probg_inline_status_extended %}
+                            <option value="3"{% if product.probg_inline_status == 3 %} selected="selected"{% endif %}>{{ text_probg_inline_unavailable }}</option>
+                            {% endif %}
+                          </select>
+                          <span class="input-group-addon probg-product-status-feedback" aria-live="polite"><i class="fa fa-pencil"></i></span>
+                        </div>
+                    </td>
+                    {% elseif product.probg_inline_native_status == 2 %}
+                    <td class="text-left">{{ text_probg_inline_unprocessed }}</td>
+                    {% elseif product.probg_inline_status == 3 %}
+                    <td class="text-left">{{ text_probg_inline_unavailable }}</td>
+                    {% else %}
+      ]]></add>
+    </operation>
+
+    <operation error="abort">
+      <search><![CDATA[<td class="text-left">{{ product.status }}</td>]]></search>
+      <add position="after"><![CDATA[
+                    {% endif %}
       ]]></add>
     </operation>
 
@@ -270,6 +436,7 @@ function probgBindInlineProductEditor(selector, statusSelector, route, fieldName
 
 probgBindInlineProductEditor('.probg-sort-order', '.probg-sort-order-status', 'updateProductSortOrder', 'sort_order');
 probgBindInlineProductEditor('.probg-quantity', '.probg-quantity-status', 'updateProductQuantity', 'quantity');
+probgBindInlineProductEditor('.probg-product-status', '.probg-product-status-feedback', 'probgUpdateProductStatus', 'status');
 
       ]]></add>
     </operation>
