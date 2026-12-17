@@ -1,6 +1,6 @@
 # ProBG Product Sort Order Column
 
-OCMOD modification for OpenCart 3 that extends the admin product list with **Sort Order**, **Product ID** and **Date Added** columns and allows both **Sort Order** and **Quantity** to be edited directly from the list.
+OCMOD modification for OpenCart 3 that extends the admin product list with **Sort Order**, **Product ID** and **Date Added** columns and allows **Sort Order**, **Quantity** and **Status** to be edited directly from the list.
 
 ## Support development
 
@@ -28,6 +28,10 @@ If this module is useful to you, you can support its development through Revolut
 - does not modify core files directly;
 - uses OpenCart's standard product fields.
 
+- edits the native Enabled/Disabled status via a dropdown in the existing Status column (source version 1.4.0);
+- validates POST, session token, permissions and exact status values; refreshes product cache after native status changes;
+- preserves importer-specific status 2; when an extended status module manages the field, uses its existing gated update rather than writing around its protections. The extended choice is only available when that module permits writes.
+
 ## Compatibility
 
 Designed for OpenCart 3.x and checked against the standard structure of:
@@ -40,7 +44,7 @@ The modification uses stable controller, model and Twig locations shared by thes
 
 ## Installation package
 
-The latest ready-to-install release package is version **1.3.1** and is available in:
+The latest published ready-to-install release package is version **1.3.1** and is available in:
 
 `dist/probg-product-sort-order-column-1.3.1.ocmod.zip`
 
@@ -77,7 +81,15 @@ The Quantity and Sort Order cells use the same inline editing workflow. When a v
 7. on an error, the previous value is restored;
 8. pressing Enter commits the current field through blur/change and does not submit the surrounding product-list form.
 
+The 1.4.0 source adds the Status dropdown using the same AJAX workflow. On failure it restores the prior selection. An uncertain save requires refreshing the list. Quantity, price and sort order are not changed by a status edit. There is deliberately no new released ZIP until acceptance.
+
 ## Changelog
+
+### 1.4.0 (unreleased)
+
+- feat: direct AJAX editing of product status in the existing Status column.
+- security: strict POST/token/permissions, product and status checks, cache invalidation; preserve workflow-specific statuses and delegate extended status writes to the owning module when ready.
+- test: native OCMOD anchors and status endpoint regressions.
 
 ### 1.3.1
 
