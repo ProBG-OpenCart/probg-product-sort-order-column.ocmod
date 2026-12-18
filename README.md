@@ -1,6 +1,6 @@
 # ProBG Product Sort Order Column
 
-OCMOD modification for OpenCart 3 that extends the admin product list with **Sort Order**, **Product ID** and **Date Added** columns and allows **Sort Order**, **Quantity** and **Status** to be edited directly from the list.
+OCMOD modification for OpenCart 3 that extends the admin product list with **Sort Order**, **Product ID**, **Date Added** and **Stock Status** columns and allows **Sort Order**, **Quantity**, **Status** and **Stock Status** to be edited directly from the list.
 
 ## Support development
 
@@ -31,6 +31,10 @@ If this module is useful to you, you can support its development through Revolut
 - edits the native Enabled/Disabled status via a dropdown in the existing Status column (source version 1.4.0);
 - validates POST, session token, permissions and exact status values; refreshes product cache after native status changes;
 - preserves importer-specific status 2; when an extended status module manages the field, uses its existing gated update rather than writing around its protections. The extended choice is only available when that module permits writes.
+
+- displays and edits the native `product.stock_status_id` in a new Stock Status column (source version 1.5.0);
+- uses the configured admin-language stock statuses from OpenCart, including custom values;
+- keeps stock status separate from stock quantity and Enabled/Disabled/Unavailable; validates the selected option and updates only the stock status and modification date.
 
 ## Compatibility
 
@@ -83,7 +87,15 @@ The Quantity and Sort Order cells use the same inline editing workflow. When a v
 
 The 1.4.0 source adds the Status dropdown using the same AJAX workflow. On failure it restores the prior selection. An uncertain save requires refreshing the list. Quantity, price and sort order are not changed by a status edit. There is deliberately no new released ZIP until acceptance.
 
+In 1.5.0 the Stock Status dropdown uses the configured stock-status options in the current admin language. Missing or untranslated current values are shown explicitly and are not changed unless an administrator selects a valid value. No stock quantity, native product status or extended availability flag is changed. Stock Status is a separate native field used by OpenCart's out-of-stock display logic. No new released ZIP is published yet.
+
 ## Changelog
+
+### 1.5.0 (unreleased)
+
+- feat: editable Stock Status column, native localized custom options and AJAX persistence.
+- security: validate POST, token, permissions, product and option; verify selected status exists at the write boundary, clear product cache and verify the persisted result.
+- test: extend the existing five-version OpenCart matrix with stock-status endpoint regressions.
 
 ### 1.4.0 (unreleased)
 
