@@ -81,3 +81,21 @@ jobs:
           php -v
           php -r 'if (PHP_MAJOR_VERSION . "." . PHP_MINOR_VERSION !== getenv("EXPECTED_PHP")) { fwrite(STDERR, "Unexpected PHP runtime" . PHP_EOL); exit(1); }'
       - run: python3 tests/verify_ocmod.py upstream
+  browser-layout:
+    name: OpenCart 3.0.3.8 / Chromium layout
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch pinned upstream
+        run: |
+          mkdir upstream
+          curl --fail --location --retry 3 "https://codeload.github.com/opencart/opencart/tar.gz/8b4144edc3d54bfabea1295f936f7962e3a81d59" -o /tmp/opencart-source.tar.gz
+          tar -xzf /tmp/opencart-source.tar.gz --strip-components=1 -C upstream
+      - name: Install browser test dependencies
+        run: |
+          python -m pip install playwright==1.51.0
+          python -m playwright install --with-deps chromium
+      - run: python tests/layout_browser.py upstream

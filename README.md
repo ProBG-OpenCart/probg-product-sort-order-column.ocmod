@@ -90,7 +90,17 @@ The 1.4.0 source adds the Status dropdown using the same AJAX workflow. On failu
 
 In 1.5.0 the Stock Status dropdown uses the configured stock-status options in the current admin language. Missing or untranslated current values are shown explicitly and are not changed unless an administrator selects a valid value. No stock quantity, native product status or extended availability flag is changed. Stock Status is a separate native field used by OpenCart's out-of-stock display logic. 
 
+### Upcoming layout (1.5.1 source)
+
+Status and Stock Status are displayed below the product name rather than as standalone columns. The native status sorting link is retained under the name heading. Existing controls, AJAX behavior and read-only values are unchanged. The move happens only after the actual table structure has been validated; on an incompatible custom layout the original columns remain, so no cells or controls are lost. The latest published installation package remains 1.5.0 until the new release.
+
 ## Changelog
+
+### 1.5.1 (unreleased)
+
+- layout: move Status and Stock Status editors and read-only values under the title, preserving the original title Twig cell and status sorting.
+- compatibility: validate table shape and retain the original table if another modification changes it.
+- test: add Chromium layout regression for editable/read-only rows, existing event bindings, empty rows and incompatible templates.
 
 ### 1.5.0
 
