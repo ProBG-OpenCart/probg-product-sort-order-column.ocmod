@@ -2,7 +2,7 @@
 <modification>
   <name>ProBG Product Sort Order Column</name>
   <code>probg_product_sort_order_column</code>
-  <version>1.5.0</version>
+  <version>1.5.1</version>
   <author>ProBG</author>
   <link>https://probg.com/</link>
 
@@ -394,7 +394,7 @@ $_['error_probg_stock_status_save'] = 'Записът на статуса на �
       <add position="before"><![CDATA[
                       <td class="text-right">{% if sort == 'p.sort_order' %} <a href="{{ sort_order }}" class="{{ order|lower }}">{{ entry_sort_order }}</a> {% else %} <a href="{{ sort_order }}">{{ entry_sort_order }}</a> {% endif %}</td>
                       <td class="text-left">{% if sort == 'p.date_added' %} <a href="{{ sort_date_added }}" class="{{ order|lower }}">{{ column_date_added }}</a> {% else %} <a href="{{ sort_date_added }}">{{ column_date_added }}</a> {% endif %}</td>
-                      <td class="text-left">{{ column_probg_stock_status }}</td>
+                      <td class="text-left probg-stock-status-heading">{{ column_probg_stock_status }}</td>
       ]]></add>
     </operation>
 
@@ -488,6 +488,114 @@ $_['error_probg_stock_status_save'] = 'Записът на статуса на �
     <operation error="skip">
       <search><![CDATA[// IE and Edge fix!]]></search>
       <add position="before"><![CDATA[
+// Relocate existing editor nodes instead of replacing the product-title Twig anchor.
+// If another modification changes the table shape, retain the original columns.
+function probgMoveProductStatusEditors() {
+    var tables = document.querySelectorAll('#form-product table');
+
+    function matchingHeading(headers, selector) {
+        var matches = headers.filter(function(cell) {
+            return cell.querySelector(selector);
+        });
+        return matches.length === 1 ? matches[0] : null;
+    }
+
+    function makeField(label, cell) {
+        var field = document.createElement('div');
+        field.className = 'probg-product-status-field';
+        field.style.flex = '1 1 170px';
+        field.style.maxWidth = '220px';
+        field.style.minWidth = '0';
+        var caption = document.createElement('div');
+        caption.className = 'small text-muted';
+        caption.textContent = label;
+        field.appendChild(caption);
+        // Keep the original selects, data attributes, bindings and read-only badges.
+        while (cell.firstChild) {
+            field.appendChild(cell.firstChild);
+        }
+        return field;
+    }
+
+    for (var t = 0; t < tables.length; t++) {
+        var table = tables[t];
+        if (!table.tHead || table.tHead.rows.length !== 1 || table.tBodies.length !== 1) {
+            continue;
+        }
+        var headers = Array.prototype.slice.call(table.tHead.rows[0].cells);
+        var nameHeading = matchingHeading(headers, 'a[href*="sort=pd.name"]');
+        var statusHeading = matchingHeading(headers, 'a[href*="sort=p.status"]');
+        var stockHeadings = headers.filter(function(cell) {
+            return cell.classList.contains('probg-stock-status-heading');
+        });
+        if (!nameHeading || !statusHeading || stockHeadings.length !== 1) {
+            continue;
+        }
+        var stockHeading = stockHeadings[0];
+        if (nameHeading === statusHeading || nameHeading === stockHeading || statusHeading === stockHeading ||
+            headers.some(function(cell) { return cell.colSpan !== 1 || cell.rowSpan !== 1; })) {
+            continue;
+        }
+
+        var nameIndex = nameHeading.cellIndex;
+        var statusIndex = statusHeading.cellIndex;
+        var stockIndex = stockHeading.cellIndex;
+        var rows = Array.prototype.slice.call(table.tBodies[0].rows);
+        var plans = [];
+        var emptyRows = [];
+
+        // Validate the entire table before touching any cells, including no-result rows.
+        var valid = rows.every(function(row) {
+            var cells = Array.prototype.slice.call(row.cells);
+            if (cells.length === 1 && cells[0].colSpan > 1) {
+                emptyRows.push(cells[0]);
+                return true;
+            }
+            if (cells.length !== headers.length ||
+                cells.some(function(cell) { return cell.colSpan !== 1 || cell.rowSpan !== 1; })) {
+                return false;
+            }
+            plans.push({name: cells[nameIndex], status: cells[statusIndex], stock: cells[stockIndex]});
+            return true;
+        });
+        if (!valid) {
+            continue;
+        }
+
+        var statusLabel = statusHeading.textContent.trim();
+        var stockLabel = stockHeading.textContent.trim();
+
+        plans.forEach(function(plan) {
+            var details = document.createElement('div');
+            details.className = 'probg-product-status-details';
+            details.style.display = 'flex';
+            details.style.flexWrap = 'wrap';
+            details.style.alignItems = 'flex-start';
+            details.style.gap = '6px 12px';
+            details.style.marginTop = '6px';
+
+            details.appendChild(makeField(statusLabel, plan.status));
+            details.appendChild(makeField(stockLabel, plan.stock));
+            plan.name.appendChild(details);
+            plan.status.parentNode.removeChild(plan.status);
+            plan.stock.parentNode.removeChild(plan.stock);
+        });
+
+        // Preserve the native sort-by-status link (including current sort direction).
+        var sortLink = statusHeading.querySelector('a[href*="sort=p.status"]');
+        var sortWrap = document.createElement('div');
+        sortWrap.className = 'small probg-product-status-sort';
+        sortWrap.appendChild(sortLink);
+        nameHeading.appendChild(sortWrap);
+        statusHeading.parentNode.removeChild(statusHeading);
+        stockHeading.parentNode.removeChild(stockHeading);
+
+        emptyRows.forEach(function(cell) {
+            cell.colSpan = headers.length - 2;
+        });
+    }
+}
+
 function probgBindInlineProductEditor(selector, statusSelector, route, fieldName) {
 	$(selector).on('keydown', function(e) {
 		if (e.which === 13) {
@@ -547,6 +655,7 @@ function probgBindInlineProductEditor(selector, statusSelector, route, fieldName
 	});
 }
 
+probgMoveProductStatusEditors();
 probgBindInlineProductEditor('.probg-sort-order', '.probg-sort-order-status', 'updateProductSortOrder', 'sort_order');
 probgBindInlineProductEditor('.probg-quantity', '.probg-quantity-status', 'updateProductQuantity', 'quantity');
 probgBindInlineProductEditor('.probg-product-status', '.probg-product-status-feedback', 'probgUpdateProductStatus', 'status');

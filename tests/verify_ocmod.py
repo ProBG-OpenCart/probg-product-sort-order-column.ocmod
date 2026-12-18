@@ -43,7 +43,7 @@ def main():
     parser.add_argument("--static-only", action="store_true")
     args = parser.parse_args()
     root = ET.parse(XML).getroot()
-    assert root.findtext("version") == "1.5.0"
+    assert root.findtext("version") == "1.5.1"
     generated = {}
     for file in root.findall("file"):
         path = file.attrib["path"]
@@ -63,7 +63,13 @@ def main():
     assert twig.count('class="form-control probg-quantity"') == 1
     assert twig.count('class="form-control probg-sort-order"') == 1
     assert 'colspan="12"' in twig
+    assert twig.count('probg-stock-status-heading') == 2
     assert twig.count('{{ column_probg_stock_status }}</td>') == 1
+    assert twig.count('function probgMoveProductStatusEditors()') == 1
+    assert twig.count('probgMoveProductStatusEditors();') == 1
+    assert twig.index('probgMoveProductStatusEditors();') < twig.index("probgBindInlineProductEditor('.probg-sort-order'")
+    # Preserve the title cell so subsequent OCMODs can still replace or extend it.
+    assert twig.count('<td class="text-left">{{ product.name }}</td>') == 1
     assert twig.count('class="form-control probg-stock-status"') == 1
     assert twig.count("probgBindInlineProductEditor('.probg-stock-status'") == 1
     assert "stock_status_name|e" in twig
