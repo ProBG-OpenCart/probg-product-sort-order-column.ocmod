@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   native-anchors:
-    name: OpenCart ${{ matrix.opencart }}
+    name: OpenCart ${{ matrix.opencart }} / PHP ${{ matrix.php }}
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -15,14 +15,49 @@ jobs:
         include:
           - opencart: '3.0.2.0'
             commit: 'a1d7bc1e6434b8741e8a819238a2bf4e428194fb'
+            php: '7.4'
+          - opencart: '3.0.2.0'
+            commit: 'a1d7bc1e6434b8741e8a819238a2bf4e428194fb'
+            php: '8.4'
           - opencart: '3.0.3.6'
             commit: 'e9522c4db446f219cda7392bb8ca93c244ac1e97'
+            php: '7.4'
+          - opencart: '3.0.3.6'
+            commit: 'e9522c4db446f219cda7392bb8ca93c244ac1e97'
+            php: '8.4'
           - opencart: '3.0.3.7'
             commit: '2a5b358003d1e9e4af964eda2ffcb79abe8229ce'
+            php: '7.4'
+          - opencart: '3.0.3.7'
+            commit: '2a5b358003d1e9e4af964eda2ffcb79abe8229ce'
+            php: '8.4'
           - opencart: '3.0.3.8'
             commit: '8b4144edc3d54bfabea1295f936f7962e3a81d59'
+            php: '7.4'
+          - opencart: '3.0.3.8'
+            commit: '8b4144edc3d54bfabea1295f936f7962e3a81d59'
+            php: '8.4'
           - opencart: '3.0.3.9'
             commit: '8e69d02a19cd709779a57ac0206e5ede50814e1b'
+            php: '7.4'
+          - opencart: '3.0.3.9'
+            commit: '8e69d02a19cd709779a57ac0206e5ede50814e1b'
+            php: '8.4'
+          - opencart: '3.0.3.7'
+            commit: '2a5b358003d1e9e4af964eda2ffcb79abe8229ce'
+            php: '8.0'
+          - opencart: '3.0.3.7'
+            commit: '2a5b358003d1e9e4af964eda2ffcb79abe8229ce'
+            php: '8.1'
+          - opencart: '3.0.3.7'
+            commit: '2a5b358003d1e9e4af964eda2ffcb79abe8229ce'
+            php: '8.2'
+          - opencart: '3.0.3.7'
+            commit: '2a5b358003d1e9e4af964eda2ffcb79abe8229ce'
+            php: '8.3'
+          - opencart: '3.0.3.7'
+            commit: '2a5b358003d1e9e4af964eda2ffcb79abe8229ce'
+            php: '8.5'
     steps:
       - uses: actions/checkout@v4
       # Legacy OpenCart trees contain orphaned vendor submodule entries.
@@ -37,6 +72,12 @@ jobs:
           tar -xzf /tmp/opencart-source.tar.gz --strip-components=1 -C upstream
       - uses: shivammathur/setup-php@v2
         with:
-          php-version: '7.4'
+          php-version: ${{ matrix.php }}
           coverage: none
+      - name: Verify PHP runtime
+        env:
+          EXPECTED_PHP: ${{ matrix.php }}
+        run: |
+          php -v
+          php -r 'if (PHP_MAJOR_VERSION . "." . PHP_MINOR_VERSION !== getenv("EXPECTED_PHP")) { fwrite(STDERR, "Unexpected PHP runtime" . PHP_EOL); exit(1); }'
       - run: python3 tests/verify_ocmod.py upstream
