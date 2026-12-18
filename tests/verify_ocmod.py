@@ -43,7 +43,7 @@ def main():
     parser.add_argument("--static-only", action="store_true")
     args = parser.parse_args()
     root = ET.parse(XML).getroot()
-    assert root.findtext("version") == "1.4.0"
+    assert root.findtext("version") == "1.5.0"
     generated = {}
     for file in root.findall("file"):
         path = file.attrib["path"]
@@ -62,12 +62,26 @@ def main():
     assert twig.count("probgBindInlineProductEditor('.probg-product-status'") == 1
     assert twig.count('class="form-control probg-quantity"') == 1
     assert twig.count('class="form-control probg-sort-order"') == 1
-    assert 'colspan="11"' in twig
+    assert 'colspan="12"' in twig
+    assert twig.count('{{ column_probg_stock_status }}</td>') == 1
+    assert twig.count('class="form-control probg-stock-status"') == 1
+    assert twig.count("probgBindInlineProductEditor('.probg-stock-status'") == 1
+    assert "stock_status_name|e" in twig
+    assert "product.probg_inline_stock_status_name|e" in twig
+    assert "product.probg_inline_stock_status_known" in twig
+    assert ctrl.count("public function probgUpdateProductStockStatus()") == 1
+    assert model.count("public function probgUpdateNativeStockStatus(") == 1
+    assert "p.stock_status_id = ss.stock_status_id, p.date_modified = NOW()" in model
+    assert ctrl.count("getStockStatuses(array('order' => 'ASC'))") == 1
     assert "product.probg_inline_native_status in [0, 1]" in twig
     assert "hash_equals($session_token, $token)" in ctrl
     assert "AND status IN (0, 1)" in model
     # Keep the native status-cell anchor for later OCMODs (e.g. importer badges).
     assert twig.count('<td class="text-left">{{ product.status }}</td>') == 1
+
+    # Use the actual native localisation model for the endpoint tests.
+    stock_model_path = "admin/model/localisation/stock_status.php"
+    generated[stock_model_path] = (args.upstream / "upload" / stock_model_path).read_text()
 
     with tempfile.TemporaryDirectory() as work:
         out = pathlib.Path(work)

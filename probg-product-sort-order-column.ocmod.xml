@@ -2,7 +2,7 @@
 <modification>
   <name>ProBG Product Sort Order Column</name>
   <code>probg_product_sort_order_column</code>
-  <version>1.4.0</version>
+  <version>1.5.0</version>
   <author>ProBG</author>
   <link>https://probg.com/</link>
 
@@ -17,6 +17,10 @@ $_['text_probg_inline_unavailable'] = 'Unavailable';
 $_['error_probg_inline_status'] = 'Invalid product or status.';
 $_['error_probg_inline_status_locked'] = 'This status cannot be edited here. Use the product status module or the original workflow.';
 $_['error_probg_inline_status_save'] = 'Status could not be verified. Reload the product list before trying again.';
+$_['column_probg_stock_status'] = 'Stock Status';
+$_['text_probg_stock_status_unknown'] = 'Unknown stock status';
+$_['error_probg_stock_status_invalid'] = 'Invalid product or stock status.';
+$_['error_probg_stock_status_save'] = 'The stock status could not be verified. Reload the product list before trying again.';
       ]]></add>
     </operation>
   </file>
@@ -32,6 +36,10 @@ $_['text_probg_inline_unavailable'] = 'Неналичен';
 $_['error_probg_inline_status'] = 'Невалиден продукт или статус.';
 $_['error_probg_inline_status_locked'] = 'Този статус не може да се редактира тук. Използвайте модула за статуси или първоначалния процес.';
 $_['error_probg_inline_status_save'] = 'Записът на статуса не може да бъде потвърден. Презаредете списъка преди нов опит.';
+$_['column_probg_stock_status'] = 'Статус на наличността';
+$_['text_probg_stock_status_unknown'] = 'Неизвестен статус на наличността';
+$_['error_probg_stock_status_invalid'] = 'Невалиден продукт или статус на наличността.';
+$_['error_probg_stock_status_save'] = 'Записът на статуса на наличността не може да бъде потвърден. Презаредете списъка преди нов опит.';
       ]]></add>
     </operation>
   </file>
@@ -47,14 +55,27 @@ $_['text_probg_inline_unavailable'] = 'Неналичен';
 $_['error_probg_inline_status'] = 'Невалиден продукт или статус.';
 $_['error_probg_inline_status_locked'] = 'Този статус не може да се редактира тук. Използвайте модула за статуси или първоначалния процес.';
 $_['error_probg_inline_status_save'] = 'Записът на статуса не може да бъде потвърден. Презаредете списъка преди нов опит.';
+$_['column_probg_stock_status'] = 'Статус на наличността';
+$_['text_probg_stock_status_unknown'] = 'Неизвестен статус на наличността';
+$_['error_probg_stock_status_invalid'] = 'Невалиден продукт или статус на наличността.';
+$_['error_probg_stock_status_save'] = 'Записът на статуса на наличността не може да бъде потвърден. Презаредете списъка преди нов опит.';
       ]]></add>
     </operation>
   </file>
 
   <file path="admin/controller/catalog/product.php">
     <operation error="abort">
-      <search><![CDATA[$results = $this->model_catalog_product->getProducts($filter_data);]]></search>
+      <search><![CDATA[$product_total = $this->model_catalog_product->getTotalProducts($filter_data);]]></search>
       <add position="before"><![CDATA[
+        // Load the localized native stock statuses once, not for each product.
+        $this->load->model('localisation/stock_status');
+        $probg_stock_status_options = array();
+        foreach ($this->model_localisation_stock_status->getStockStatuses(array('order' => 'ASC')) as $stock_status) {
+            $probg_stock_status_options[(int)$stock_status['stock_status_id']] = $stock_status['name'];
+        }
+        $data['probg_stock_status_options'] = $probg_stock_status_options;
+        $data['probg_stock_status_editable'] = $this->user->hasPermission('access', 'catalog/product') &&
+            $this->user->hasPermission('modify', 'catalog/product');
         $probg_inline_extended = $this->model_catalog_product->probgHasExtendedStatus();
         $probg_inline_companion = is_file(DIR_APPLICATION . 'model/extension/module/probg_product_status.php');
         $data['probg_inline_status_extended'] = $probg_inline_extended;
@@ -70,6 +91,9 @@ $_['error_probg_inline_status_save'] = 'Записът на статуса не 
       <add position="after"><![CDATA[
 				'sort_order' => $result['sort_order'],
 				'date_added' => $result['date_added'],
+                'probg_inline_stock_status_id' => (int)$result['stock_status_id'],
+                'probg_inline_stock_status_known' => array_key_exists((int)$result['stock_status_id'], $probg_stock_status_options),
+                'probg_inline_stock_status_name' => $probg_stock_status_options[(int)$result['stock_status_id']] ?? '',
                 'probg_inline_native_status' => (int)$result['status'],
                 'probg_inline_status' => $probg_inline_extended && (int)$result['status'] === 1 &&
                     !in_array($result['probg_unavailable'] ?? null, array(0, '0'), true) ? 3 : (int)$result['status'],
@@ -87,6 +111,56 @@ $_['error_probg_inline_status_save'] = 'Записът на статуса не 
     <operation error="skip">
       <search><![CDATA[	protected function validateForm() {]]></search>
       <add position="before"><![CDATA[
+
+
+    public function probgUpdateProductStockStatus() {
+        $this->load->language('catalog/product');
+        $json = array();
+        $token = $this->request->get['user_token'] ?? null;
+        $session_token = $this->session->data['user_token'] ?? null;
+        $id = $this->request->post['product_id'] ?? null;
+        $selection = $this->request->post['stock_status_id'] ?? null;
+
+        if (($this->request->server['REQUEST_METHOD'] ?? '') !== 'POST' ||
+            !is_string($token) || !is_string($session_token) || $session_token === '' ||
+            !hash_equals($session_token, $token) ||
+            !$this->user->hasPermission('access', 'catalog/product') ||
+            !$this->user->hasPermission('modify', 'catalog/product')) {
+            $json['error'] = $this->language->get('error_permission');
+        } elseif ((!is_string($id) && !is_int($id)) ||
+            !preg_match('/\A[1-9][0-9]{0,9}\z/', (string)$id) || (float)$id > 2147483647 ||
+            (!is_string($selection) && !is_int($selection)) ||
+            !preg_match('/\A[1-9][0-9]{0,9}\z/', (string)$selection) || (float)$selection > 2147483647) {
+            $json['error'] = $this->language->get('error_probg_stock_status_invalid');
+        } else {
+            try {
+                $id = (int)$id;
+                $selection = (int)$selection;
+                $this->load->model('catalog/product');
+                $this->load->model('localisation/stock_status');
+                $model = $this->model_catalog_product;
+                $statuses = $this->model_localisation_stock_status;
+                if (!$model->getProduct($id) || !$statuses->getStockStatus($selection)) {
+                    $json['error'] = $this->language->get('error_probg_stock_status_invalid');
+                } else {
+                    $model->probgUpdateNativeStockStatus($id, $selection);
+                    $saved = $model->getProduct($id);
+                    if (!$saved || (int)$saved['stock_status_id'] !== $selection ||
+                        !$statuses->getStockStatus($selection)) {
+                        $json['error'] = $this->language->get('error_probg_stock_status_save');
+                    } else {
+                        $json = array('success' => true, 'stock_status_id' => $selection);
+                    }
+                }
+            } catch (\Throwable $e) {
+                // A failed response may follow a committed write. Reload before retrying.
+                $json['error'] = $this->language->get('error_probg_stock_status_save');
+            }
+        }
+
+        $this->response->addHeader('Content-Type: application/json');
+        $this->response->setOutput(json_encode($json));
+    }
 
     public function probgUpdateProductStatus() {
         $this->load->language('catalog/product');
@@ -262,6 +336,22 @@ $_['error_probg_inline_status_save'] = 'Записът на статуса не 
       <search><![CDATA[	public function getTotalProductsByTaxClassId($tax_class_id) {]]></search>
       <add position="before"><![CDATA[
 
+
+    public function probgUpdateNativeStockStatus($product_id, $stock_status_id) {
+        if (!is_int($product_id) || $product_id < 1 || $product_id > 2147483647 ||
+            !is_int($stock_status_id) || $stock_status_id < 1 || $stock_status_id > 2147483647) {
+            throw new \InvalidArgumentException('Invalid stock status update');
+        }
+        // Validate the option again at the actual write boundary; no hardcoded status IDs.
+        // Only the stock_status_id and date_modified fields may change.
+        $this->db->query("UPDATE " . DB_PREFIX . "product p INNER JOIN " . DB_PREFIX .
+            "stock_status ss ON ss.stock_status_id = '" . $stock_status_id .
+            "' AND ss.language_id = '" . (int)$this->config->get('config_language_id') .
+            "' SET p.stock_status_id = ss.stock_status_id, p.date_modified = NOW()" .
+            " WHERE p.product_id = '" . $product_id . "'");
+        $this->cache->delete('product');
+    }
+
     public function probgHasExtendedStatus() {
         $query = $this->db->query("SHOW COLUMNS FROM " . DB_PREFIX . "product WHERE Field = 'probg_unavailable'");
         return (bool)$query->num_rows;
@@ -304,6 +394,7 @@ $_['error_probg_inline_status_save'] = 'Записът на статуса не 
       <add position="before"><![CDATA[
                       <td class="text-right">{% if sort == 'p.sort_order' %} <a href="{{ sort_order }}" class="{{ order|lower }}">{{ entry_sort_order }}</a> {% else %} <a href="{{ sort_order }}">{{ entry_sort_order }}</a> {% endif %}</td>
                       <td class="text-left">{% if sort == 'p.date_added' %} <a href="{{ sort_date_added }}" class="{{ order|lower }}">{{ column_date_added }}</a> {% else %} <a href="{{ sort_date_added }}">{{ column_date_added }}</a> {% endif %}</td>
+                      <td class="text-left">{{ column_probg_stock_status }}</td>
       ]]></add>
     </operation>
 
@@ -336,6 +427,25 @@ $_['error_probg_inline_status_save'] = 'Записът на статуса не 
                       </div>
                     </td>
                     <td class="text-left">{{ product.date_added }}</td>
+                    <td class="text-left">
+                      {% if probg_stock_status_editable and probg_stock_status_options %}
+                        <div class="input-group input-group-sm" style="min-width: 165px;">
+                          <select class="form-control probg-stock-status" aria-label="{{ column_probg_stock_status }}" data-error-message="{{ error_probg_stock_status_save|e('html_attr') }}" data-product-id="{{ product.product_id }}" data-original-value="{{ product.probg_inline_stock_status_id }}">
+                            {% if not product.probg_inline_stock_status_known %}
+                            <option value="{{ product.probg_inline_stock_status_id }}" selected="selected" disabled="disabled">{{ text_probg_stock_status_unknown }} (#{{ product.probg_inline_stock_status_id }})</option>
+                            {% endif %}
+                            {% for stock_status_id, stock_status_name in probg_stock_status_options %}
+                            <option value="{{ stock_status_id }}"{% if product.probg_inline_stock_status_known and product.probg_inline_stock_status_id == stock_status_id %} selected="selected"{% endif %}>{{ stock_status_name|e }}</option>
+                            {% endfor %}
+                          </select>
+                          <span class="input-group-addon probg-stock-status-feedback" aria-live="polite"><i class="fa fa-pencil"></i></span>
+                        </div>
+                      {% elseif product.probg_inline_stock_status_known %}
+                        {{ product.probg_inline_stock_status_name|e }}
+                      {% else %}
+                        {{ text_probg_stock_status_unknown }} (#{{ product.probg_inline_stock_status_id }})
+                      {% endif %}
+                    </td>
       ]]></add>
     </operation>
 
@@ -372,7 +482,7 @@ $_['error_probg_inline_status_save'] = 'Записът на статуса не 
 
     <operation error="skip">
       <search><![CDATA[colspan="8"]]></search>
-      <add position="replace"><![CDATA[colspan="11"]]></add>
+      <add position="replace"><![CDATA[colspan="12"]]></add>
     </operation>
 
     <operation error="skip">
@@ -422,6 +532,9 @@ function probgBindInlineProductEditor(selector, statusSelector, route, fieldName
 			error: function(xhr, ajaxOptions, thrownError) {
 				$input.val(originalValue);
 				$status.html('<i class="fa fa-exclamation-triangle text-danger"></i>');
+                if ($input.attr('data-error-message')) {
+                    alert($input.attr('data-error-message'));
+                }
 			},
 			complete: function() {
 				$input.prop('disabled', false);
@@ -437,6 +550,7 @@ function probgBindInlineProductEditor(selector, statusSelector, route, fieldName
 probgBindInlineProductEditor('.probg-sort-order', '.probg-sort-order-status', 'updateProductSortOrder', 'sort_order');
 probgBindInlineProductEditor('.probg-quantity', '.probg-quantity-status', 'updateProductQuantity', 'quantity');
 probgBindInlineProductEditor('.probg-product-status', '.probg-product-status-feedback', 'probgUpdateProductStatus', 'status');
+probgBindInlineProductEditor('.probg-stock-status', '.probg-stock-status-feedback', 'probgUpdateProductStockStatus', 'stock_status_id');
 
       ]]></add>
     </operation>
