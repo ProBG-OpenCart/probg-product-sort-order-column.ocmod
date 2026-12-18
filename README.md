@@ -40,23 +40,24 @@ If this module is useful to you, you can support its development through Revolut
 
 Designed for OpenCart 3.x and checked against the standard structure of:
 
-- OpenCart 3.0.2.0;
-- OpenCart 3.0.3.7;
-- OpenCart 3.0.3.9.
+- OpenCart 3.0.2.0, 3.0.3.6, 3.0.3.7, 3.0.3.8 and 3.0.3.9 with PHP 7.4 and 8.4;
+- OpenCart 3.0.3.7 additionally with PHP 8.0, 8.1, 8.2, 8.3 and 8.5.
+
+CI checks native OCMOD anchors, generated PHP syntax, JavaScript syntax and endpoint regressions. These are not full live-store/browser acceptance tests.
 
 The modification uses stable controller, model and Twig locations shared by these OpenCart 3 versions. Starting with 1.3.1, the Product ID header and row cell are anchored to the Image column instead of the product-name cell, improving compatibility with other OCMODs that customize the product title cell.
 
 ## Installation package
 
-The latest published ready-to-install release package is version **1.3.1** and is available in:
+The latest published ready-to-install release package is version **1.5.0** and is available in:
 
-`dist/probg-product-sort-order-column-1.3.1.ocmod.zip`
+`dist/probg-product-sort-order-column-1.5.0.ocmod.zip`
 
 The archive contains `install.xml` in its root and can be uploaded directly through the OpenCart Extension Installer.
 
 SHA-256:
 
-`67e5a7d078d73af0ccbd9eb781b7baf486c3d0dc20313ce008a75c9a7bb15009`
+`dfdb2e6a8b2e696f9ac07bac0b8d694be925d430f9299e50ab70828dd1f529bc`
 
 Checksums for the available packages are also stored in `dist/SHA256SUMS`.
 
@@ -70,7 +71,7 @@ Checksums for the available packages are also stored in `dist/SHA256SUMS`.
 6. Clear the Theme/SASS cache from Dashboard → Developer Settings if necessary.
 7. Open **Catalog → Products**.
 
-The product list contains sortable **Product ID**, **Sort Order** and **Date Added** columns. The existing **Quantity** column and the **Sort Order** column contain numeric fields that are saved automatically when changed.
+The product list contains sortable **Product ID**, **Sort Order** and **Date Added** columns. The **Quantity** and **Sort Order** columns contain numeric editors; the **Status** and **Stock Status** columns contain dropdowns saved automatically via AJAX.
 
 ## Inline editing
 
@@ -85,19 +86,20 @@ The Quantity and Sort Order cells use the same inline editing workflow. When a v
 7. on an error, the previous value is restored;
 8. pressing Enter commits the current field through blur/change and does not submit the surrounding product-list form.
 
-The 1.4.0 source adds the Status dropdown using the same AJAX workflow. On failure it restores the prior selection. An uncertain save requires refreshing the list. Quantity, price and sort order are not changed by a status edit. There is deliberately no new released ZIP until acceptance.
+The 1.4.0 source adds the Status dropdown using the same AJAX workflow. On failure it restores the prior selection. An uncertain save requires refreshing the list. Quantity, price and sort order are not changed by a status edit. Included in the 1.5.0 installation package.
 
-In 1.5.0 the Stock Status dropdown uses the configured stock-status options in the current admin language. Missing or untranslated current values are shown explicitly and are not changed unless an administrator selects a valid value. No stock quantity, native product status or extended availability flag is changed. Stock Status is a separate native field used by OpenCart's out-of-stock display logic. No new released ZIP is published yet.
+In 1.5.0 the Stock Status dropdown uses the configured stock-status options in the current admin language. Missing or untranslated current values are shown explicitly and are not changed unless an administrator selects a valid value. No stock quantity, native product status or extended availability flag is changed. Stock Status is a separate native field used by OpenCart's out-of-stock display logic. 
 
 ## Changelog
 
-### 1.5.0 (unreleased)
+### 1.5.0
 
 - feat: editable Stock Status column, native localized custom options and AJAX persistence.
 - security: validate POST, token, permissions, product and option; verify selected status exists at the write boundary, clear product cache and verify the persisted result.
-- test: extend the existing five-version OpenCart matrix with stock-status endpoint regressions.
+- test: extend the five-version OpenCart matrix with stock-status endpoint regressions and PHP 8.0–8.5 coverage as described above.
+- release: add the versioned installation package and SHA-256 checksum.
 
-### 1.4.0 (unreleased)
+### 1.4.0 (included in 1.5.0)
 
 - feat: direct AJAX editing of product status in the existing Status column.
 - security: strict POST/token/permissions, product and status checks, cache invalidation; preserve workflow-specific statuses and delegate extended status writes to the owning module when ready.

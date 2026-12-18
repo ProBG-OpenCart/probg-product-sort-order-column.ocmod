@@ -1,0 +1,62 @@
+name: Publish release v1.5.0
+on:
+  workflow_run:
+    workflows: ["OpenCart 3 inline status checks"]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: publish-sort-order-column-v1.5.0
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Validate release asset and publish tested commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          TAG=v1.5.0
+          PACKAGE=dist/probg-product-sort-order-column-1.5.0.ocmod.zip
+          # This release is one-shot: only the tested commit that introduced the package may publish.
+          if ! git diff --name-status HEAD^ HEAD -- "$PACKAGE" | grep -Fxq "$(printf 'A\t%s' "$PACKAGE")"; then
+            echo "Not the versioned packaging commit; skipping."
+            exit 0
+          fi
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          (cd dist && sha256sum --check SHA256SUMS)
+          python3 - <<'PY'
+          import hashlib, pathlib, xml.etree.ElementTree as ET, zipfile
+          path = pathlib.Path("dist/probg-product-sort-order-column-1.5.0.ocmod.zip")
+          source = pathlib.Path("probg-product-sort-order-column.ocmod.xml").read_bytes()
+          assert hashlib.sha256(path.read_bytes()).hexdigest() == "dfdb2e6a8b2e696f9ac07bac0b8d694be925d430f9299e50ab70828dd1f529bc"
+          with zipfile.ZipFile(path) as archive:
+              assert archive.namelist() == ["install.xml"]
+              assert archive.testzip() is None
+              assert archive.read("install.xml") == source
+          assert ET.fromstring(source).findtext("version") == "1.5.0"
+          PY
+          # Refuse to overwrite any existing tag or release.
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; no changes made."
+            exit 0
+          fi
+          if EXISTING=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha 2>/dev/null); then
+            test "$EXISTING" = "$TARGET_SHA"
+          else
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$TARGET_SHA" >/dev/null
+          fi
+          gh release create "$TAG" "$PACKAGE" dist/SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "ProBG Product Sort Order Column v1.5.0" \
+            --notes-file docs/releases/v1.5.0.md --latest
